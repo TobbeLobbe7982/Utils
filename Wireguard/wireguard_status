@@ -1,0 +1,50 @@
+#!/bin/bash
+
+# WireGuard Status
+# Interface: wg0
+
+INTERFACE="wg0"
+
+echo "========================================"
+echo "         WireGuard Status"
+echo "========================================"
+echo
+
+# Kontrollera om interfacet finns
+if ! ip link show "$INTERFACE" &>/dev/null; then
+    echo "Status: INAKTIV"
+    echo
+    echo "Starta med: wireguard_up"
+    exit 0
+fi
+
+echo "Status: AKTIV"
+echo
+
+# Visa VPN-adress
+echo "VPN-adress:"
+ip -4 addr show "$INTERFACE" | grep inet
+echo
+
+# Visa WireGuard-information
+echo "WireGuard-information:"
+sudo wg show "$INTERFACE"
+echo
+
+# Visa routing till lokala nätverket
+echo "Routing till hemnätverket:"
+ip route get 192.168.10.201
+echo
+
+# Visa routing till internet
+echo "Routing till internet:"
+ip route get 1.1.1.1
+echo
+
+# Kontrollera publik IP-adress
+echo "Publik IPv4-adress:"
+curl -4 --connect-timeout 5 --max-time 10 -s https://ifconfig.me
+echo
+echo
+
+echo "========================================"

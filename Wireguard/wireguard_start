@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# Starta WireGuard
+# Interface: wg0
+
+set -e
+
+if ip link show wg0 &>/dev/null; then
+    echo "WireGuard är redan aktivt."
+    exit 0
+fi
+
+echo "Startar WireGuard..."
+
+sudo wg-quick up wg0
+
+echo "WireGuard är nu aktivt."
