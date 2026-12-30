@@ -1,34 +1,53 @@
 #!/usr/bin/env bash
-# Install executable utilities from this repository into ~/bin as symlinks.
+# Utils installer: link executable programs from subdirectories into ~/bin.
 # Usage: ./install.sh [--dry-run]
 set -euo pipefail
 
-EXCLUDE_DIRS=(.git tests development archive Netspeed)
 REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 BIN_DIR="$HOME/bin"
+CONFIG_FILE="$REPO_DIR/install.conf"
 DRY_RUN=false
 
 if (( $# > 1 )); then
-    echo "Anvandning: $0 [--dry-run]" >&2
+    echo "Användning: $0 [--dry-run]" >&2
     exit 2
 fi
 if (( $# == 1 )); then
     case "$1" in
         --dry-run) DRY_RUN=true ;;
-        *) echo "Okant argument: $1" >&2; exit 2 ;;
+        *) echo "Okänt argument: $1" >&2; exit 2 ;;
     esac
 fi
 
-find_args=("$REPO_DIR")
-if (( ${#EXCLUDE_DIRS[@]} > 0 )); then
-    find_args+=( '(' )
-    for i in "${!EXCLUDE_DIRS[@]}"; do
-        (( i == 0 )) || find_args+=( -o )
-        find_args+=( -type d -name "${EXCLUDE_DIRS[$i]}" )
-    done
-    find_args+=( ')' -prune -o )
+if [[ ! -f "$CONFIG_FILE" ]]; then
+    echo "[FEL] Konfigurationsfil saknas: $CONFIG_FILE" >&2
+    exit 1
 fi
-find_args+=( -type f -executable -print0 )
+
+# .git is always excluded. The config contains plain directory names,
+# one per line; blank lines and lines beginning with # are ignored.
+EXCLUDE_DIRS=(.git)
+while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    # Trim leading/trailing whitespace.
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    if [[ "$line" == '.' || "$line" == '..' || "$line" == */* ]]; then
+        echo "[FEL] Ogiltigt katalognamn i install.conf: $line" >&2
+        exit 1
+    fi
+    EXCLUDE_DIRS+=("$line")
+done < "$CONFIG_FILE"
+
+# GNU find: global options first. Prune excluded directories before
+# considering executable regular files in repository subdirectories.
+FIND_ARGS=("$REPO_DIR" '(')
+for i in "${!EXCLUDE_DIRS[@]}"; do
+    (( i == 0 )) || FIND_ARGS+=( -o )
+    FIND_ARGS+=( -type d -name "${EXCLUDE_DIRS[$i]}" )
+done
+FIND_ARGS+=( ')' -prune -o -type f -executable -path "$REPO_DIR/*/*" -print0 )
 
 installed=0
 existing=0
@@ -36,19 +55,15 @@ skipped=0
 errors=0
 
 echo "Repository: $REPO_DIR"
-echo "Lankkatalog: $BIN_DIR"
-$DRY_RUN && echo "Lage: DRY RUN (inga andringar)"
-
-if ! $DRY_RUN; then
+echo "Länkkatalog: $BIN_DIR"
+echo "Konfiguration: $CONFIG_FILE"
+if $DRY_RUN; then
+    echo "Läge: DRY RUN (inga ändringar görs)"
+else
     mkdir -p -- "$BIN_DIR"
 fi
 
 while IFS= read -r -d '' file; do
-    # Ignorera filer direkt i repositoryts rot
-    if [[ "$(dirname "$file")" == "$REPO_DIR" ]]; then
-        continue
-    fi
-
     name="${file##*/}"
     target="$BIN_DIR/$name"
 
@@ -57,7 +72,7 @@ while IFS= read -r -d '' file; do
             echo "[OK] $name"
             ((existing+=1))
         else
-            echo "[SKIP] $name: annan eller trasig lank finns redan"
+            echo "[SKIP] $name: annan eller trasig länk finns redan"
             ((skipped+=1))
         fi
     elif [[ -e "$target" ]]; then
@@ -70,14 +85,14 @@ while IFS= read -r -d '' file; do
         echo "[INSTALL] $name"
         ((installed+=1))
     else
-        echo "[FEL] Kunde inte skapa lank for $name" >&2
+        echo "[FEL] Kunde inte skapa länk för $name" >&2
         ((errors+=1))
     fi
-done < <(find "${find_args[@]}")
+done < <(find "${FIND_ARGS[@]}")
 
-echo "Klart. Nya/planerade: $installed, befintliga: $existing, overhoppade: $skipped, fel: $errors"
+echo "Klart. Nya/planerade: $installed, befintliga: $existing, överhoppade: $skipped, fel: $errors"
 case ":$PATH:" in
     *":$BIN_DIR:"*) echo "[OK] ~/bin finns i PATH" ;;
-    *) echo '[INFO] ~/bin saknas i PATH. Lagg till export PATH="$HOME/bin:$PATH" i ~/.bashrc' ;;
+    *) echo '[INFO] ~/bin saknas i PATH. Lägg till export PATH="$HOME/bin:$PATH" i ~/.bashrc' ;;
 esac
 (( errors == 0 ))
