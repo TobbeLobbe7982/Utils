@@ -3,7 +3,7 @@
 # Usage: ./install.sh [--dry-run]
 set -euo pipefail
 
-EXCLUDE_DIRS=(.git tests development archive)
+EXCLUDE_DIRS=(.git tests development archive Netspeed)
 REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 BIN_DIR="$HOME/bin"
 DRY_RUN=false
@@ -19,7 +19,7 @@ if (( $# == 1 )); then
     esac
 fi
 
-find_args=("$REPO_DIR" -mindepth 2)
+find_args=("$REPO_DIR")
 if (( ${#EXCLUDE_DIRS[@]} > 0 )); then
     find_args+=( '(' )
     for i in "${!EXCLUDE_DIRS[@]}"; do
@@ -44,6 +44,11 @@ if ! $DRY_RUN; then
 fi
 
 while IFS= read -r -d '' file; do
+    # Ignorera filer direkt i repositoryts rot
+    if [[ "$(dirname "$file")" == "$REPO_DIR" ]]; then
+        continue
+    fi
+
     name="${file##*/}"
     target="$BIN_DIR/$name"
 
