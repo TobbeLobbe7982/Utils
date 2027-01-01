@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mode="${1:---summary}"
+[[ "$mode" == --summary || "$mode" == --details ]] || { echo 'Felaktigt läge' >&2; exit 2; }
+shift || true
+(( $# <= 1 )) || { echo 'Användning: git_status[_details] [katalog]' >&2; exit 2; }
+root="${1:-$HOME/GIT}"
+[[ -d "$root" ]] || { echo "Katalog saknas: $root" >&2; exit 1; }
+root="$(cd "$root" && pwd -P)"
+printf 'Git-status under %s (lokal information, ingen fetch)\n\n' "$root"
+printf '%-35s %-18s %7s %7s %7s %6s %6s\n' Repository Branch Staged Modified Untracked Ahead Behind
+count=0
+while IFS= read -r -d '' marker; do
+    repo="${marker%/.git}"
+    [[ -d "$repo" ]] || continue
+    name="${repo#"$root"/}"
+    [[ "$repo" == "$root" ]] && name="${root##*/}"
+    branch="$(git -C "$repo" symbolic-ref --quiet --short HEAD 2>/dev/null || echo '(detached)')"
+    staged=0; modified=0; untracked=0
+    records=()
+    while IFS= read -r -d '' record; do
+        records+=("$record")
+        xy="${record:0:2}"
+        [[ "$xy" == '??' ]] && { ((untracked+=1)); continue; }
+        [[ "${xy:0:1}" != ' ' ]] && ((staged+=1))
+        [[ "${xy:1:1}" != ' ' ]] && ((modified+=1))
+    done < <(git -C "$repo" -c core.quotePath=false status --porcelain=v1 -z --untracked-files=all)
+    ahead='-'; behind='-'
+    if git -C "$repo" rev-parse --verify '@{upstream}' >/dev/null 2>&1; then
+        read -r behind ahead < <(git -C "$repo" rev-list --left-right --count '@{upstream}...HEAD')
+    fi
+    printf '%-35s %-18s %7s %7s %7s %6s %6s\n' "$name" "$branch" "$staged" "$modified" "$untracked" "$ahead" "$behind"
+    if [[ "$mode" == --details ]]; then
+        for record in "${records[@]}"; do
+            printf '    %s\n' "$record"
+        done
+        echo
+    fi
+    ((count+=1))
+done < <(find "$root" \( -type d -name .git -o -type f -name .git \) -print0 -prune)
+printf '\nRepositories: %d\n' "$count"

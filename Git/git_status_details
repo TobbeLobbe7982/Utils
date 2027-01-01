@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+
+# Resolve the actual script location, even when called via symlink
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(dirname "$SCRIPT_PATH")"
+
+exec bash "$SCRIPT_DIR/lib/git_status_core" --details "$@"
